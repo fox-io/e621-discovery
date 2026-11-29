@@ -18,7 +18,7 @@ class MainImage(tk.Label):
         self._loaded: bool = False
         self._status_fg = "#cccccc" if self._is_dark_theme() else "#333333"
         self.placeholder = self._create_placeholder()
-        self.set_loading()
+        self.set_loading("Loading...")
 
         self._context_menu = tk.Menu(self, tearoff=0)
         self._context_menu.add_command(label="Open in browser", command=self._open_in_browser)
@@ -79,7 +79,7 @@ class MainImage(tk.Label):
                 font = ImageFont.load_default()
 
         draw.text(
-            (width / 2, height / 2), "Loading...", fill=text_color, anchor="mm", font=font
+            (width / 2, height / 2), " ", fill=text_color, anchor="mm", font=font
         )
 
         return PhotoImage(image)

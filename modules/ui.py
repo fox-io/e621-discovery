@@ -95,7 +95,7 @@ class E621DiscoveryApp:
     def _set_loading(self):
         self.root.config(cursor="watch")
         self.sidebar.reset_artist()
-        self.main_image.set_loading()
+        self.main_image.set_loading("Loading...")
         self.sidebar.reset_tag_list()
         self.thumbnail_gallery.reset()
         self.sidebar.set_controls_state("disabled")
@@ -210,9 +210,9 @@ class E621DiscoveryApp:
         self.thumbnail_gallery.disable_clicks()
         self.sidebar.set_controls_state("disabled")
         prev_post = self.engine.current_post
-        self.main_image.set_loading()
+        self.main_image.set_loading("Loading...")
         self.sidebar.render_tags([], set())
-        
+
         # Pass the background download work to the engine
         self.engine.start_swap(url, clicked, prev_post)
 
