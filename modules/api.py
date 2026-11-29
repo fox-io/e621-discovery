@@ -13,9 +13,12 @@ class E621Client:
     API_URL = "https://e621.net/posts.json"
     TAGS_URL = "https://e621.net/tags.json"
 
-    def __init__(self, username: str):
+    def __init__(self, username: str, api_key: str = ""):
         self._session = requests.Session()
         self._session.headers.update({"User-Agent": f"e621 Discovery Script by {username}"})
+        if api_key:
+            self._session.auth = (username, api_key)
+            log.info("API key configured — authenticated requests enabled")
         self._last_request = 0.0
         self._tag_category_cache = {}
 

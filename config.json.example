@@ -1,3 +1,4 @@
 {
-  "e621_username": "<your_username>"
+  "e621_username": "<your_username>",
+  "e621_api_key": ""
 }

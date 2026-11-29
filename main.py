@@ -2,7 +2,7 @@ import atexit
 import tkinter as tk
 from datetime import datetime, timezone
 
-from modules.config import DB_PATH, _e621_username, log
+from modules.config import DB_PATH, _e621_username, _e621_api_key, log
 from modules.database import DatabaseManager
 from modules.api import E621Client
 from modules.engine import DiscoveryEngine  # <-- Add this import
@@ -25,7 +25,7 @@ def main():
     
     db = DatabaseManager(DB_PATH)
     db.init()
-    client = E621Client(_e621_username)
+    client = E621Client(_e621_username, _e621_api_key)
     
     # 1. Initialize the new Engine with the DB and Client
     engine = DiscoveryEngine(db, client)

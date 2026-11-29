@@ -12,6 +12,7 @@ log = logging.getLogger(__name__)
 class AppConfig(BaseModel):
     """Application configuration model."""
     e621_username: str = Field(..., min_length=1)
+    e621_api_key: str = Field(default="")
 
 _config_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "config.json")
 try:
@@ -26,4 +27,5 @@ except (ValidationError, ValueError):
     raise SystemExit("Please set a valid e621_username in config.json and ensure it is not the default placeholder value.")
 
 _e621_username = config.e621_username
+_e621_api_key = config.e621_api_key
 DB_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "e621-discovery.sqlite3")
