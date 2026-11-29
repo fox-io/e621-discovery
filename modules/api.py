@@ -40,7 +40,8 @@ class E621Client:
         log.info("Fetching posts (tags=%r, page=%d, random=%s)", combined, page, random_order)
         resp = self.api_get(self.API_URL, params={"tags": combined, "page": page})
         if resp.status_code == 200:
-            posts = resp.json().get("posts", [])
+            data = resp.json()
+            posts = data.get("posts", data) if isinstance(data, dict) else data
             log.info("Received %d posts", len(posts))
             return posts
         log.error("Error fetching posts: HTTP %d", resp.status_code)
