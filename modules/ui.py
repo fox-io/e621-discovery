@@ -46,6 +46,7 @@ class E621DiscoveryApp:
         # Wire up the engine's callbacks to our UI methods
         self.engine.on_loading = self._set_loading
         self.engine.on_no_results = self._show_no_results
+        self.engine.on_status = self._update_status
 
         self._build_ui()
         self.root.after(50, self._poll)
@@ -99,6 +100,9 @@ class E621DiscoveryApp:
         self.thumbnail_gallery.reset()
         self.sidebar.set_controls_state("disabled")
  
+    def _update_status(self, status: str):
+        self.main_image.update_status(status)
+
     def _show_no_results(self):
         self.root.config(cursor="")
         self.main_image.set_no_results()

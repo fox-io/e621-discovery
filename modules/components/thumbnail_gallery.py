@@ -189,7 +189,10 @@ class ThumbnailGallery(tk.Frame):
                         if not p.get("preview", {}).get("url") and not p.get("file", {}).get("url"):
                             log.info("Skipping post %s — no preview or file URL available", p.get("id"))
                             continue
-                        hit = {t for ts in p.get("tags", {}).values() for t in ts} & b
+                        post_tags = p.get("tags", [])
+                        if isinstance(post_tags, dict):
+                            post_tags = {t for ts in post_tags.values() for t in ts}
+                        hit = set(post_tags) & b
                         if hit:
                             log.info("Skipping more-by-artist post %s — banned: %s", p.get("id"), ", ".join(hit))
                             continue

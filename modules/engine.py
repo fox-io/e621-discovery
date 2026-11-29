@@ -43,6 +43,7 @@ class DiscoveryEngine:
         # Callbacks (Injected by the UI)
         self.on_loading: Optional[Callable[[], None]] = None
         self.on_no_results: Optional[Callable[[], None]] = None
+        self.on_status: Optional[Callable[[str], None]] = None
 
     def invalidate_search(self):
         self._fetch_gen += 1
@@ -116,34 +117,50 @@ class DiscoveryEngine:
         self.advance()
     
     def advance(self):
-        while self.post_buffer:
-            post = self.post_buffer.pop(0)
-            artist = (post.get("tags", {}).get("artist") or ["Unknown"])[0]
-            
-            if artist in self.followed_artists or artist in self.ignored_artists: continue
-            
-            post_tags = {t for ts in post.get("tags", {}).values() for t in ts}
-            if post_tags & set(self.banned_tags): continue
-            
-            url = post.get("file", {}).get("url")
-            ext = post.get("file", {}).get("ext", "")
-            if not url or ext not in self.ALLOWED_EXTENSIONS: continue
+        if self.on_loading:
+            self.on_loading()
 
-            self.post_gen += 1
-            self.current_post = post
-            
-            if self.on_loading:
-                self.on_loading() # Tell UI to reset
+        def _set_status(msg):
+            if self.on_status:
+                self.ui_q.put(lambda m=msg: self.on_status(m))
 
-            if len(self.post_buffer) < 5:
-                self._fetch_batch()
+        def _advance_thread():
+            skipped = 0
+            while self.post_buffer:
+                post = self.post_buffer.pop(0)
 
-            t = threading.Thread(target=self._download_image, args=(url, post, self.post_gen), daemon=True)
-            self.bg_threads.append(t)
-            t.start()
-            return
-            
-        self._fetch_batch(callback=self.advance)
+                url = post.get("file", {}).get("url")
+                ext = post.get("file", {}).get("ext", "")
+                if not url or ext not in self.ALLOWED_EXTENSIONS:
+                    skipped += 1
+                    continue
+
+                _set_status("Identifying artist...")
+                post = self.client.categorize_tags(post)
+
+                artist = (post.get("tags", {}).get("artist") or ["Unknown"])[0]
+                if artist in self.followed_artists or artist in self.ignored_artists: continue
+
+                post_tags = {t for ts in post.get("tags", {}).values() for t in ts}
+                if post_tags & set(self.banned_tags): continue
+
+                self.post_gen += 1
+                self.current_post = post
+                gen = self.post_gen
+
+                if len(self.post_buffer) < 5:
+                    self._fetch_batch()
+
+                self._download_image(url, post, gen)
+                return
+
+            def _refetch():
+                self._fetch_batch(callback=self.advance)
+            self.ui_q.put(_refetch)
+
+        t = threading.Thread(target=_advance_thread, daemon=True)
+        self.bg_threads.append(t)
+        t.start()
 
     def start_swap(self, url: str, clicked_post: dict, prev_post: dict):
         """Handles the background downloading for a thumbnail swap."""
@@ -152,6 +169,8 @@ class DiscoveryEngine:
 
         def swap_thread(u, cp, pp, swap_gen):
             try:
+                cp = self.client.categorize_tags(cp)
+                self.current_post = cp
                 r = self.client.download(u, timeout=30)
                 if r.status_code != 200:
                     self.swap_q.put((swap_gen, None, cp, pp))

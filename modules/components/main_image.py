@@ -16,6 +16,7 @@ class MainImage(tk.Label):
         self._image: PhotoImage | None = None
         self._current_post_id: int | None = None
         self._loaded: bool = False
+        self._status_fg = "#cccccc" if self._is_dark_theme() else "#333333"
         self.placeholder = self._create_placeholder()
         self.set_loading()
 
@@ -91,11 +92,17 @@ class MainImage(tk.Label):
         if self._current_post_id is not None:
             webbrowser.open(f"https://e621.net/posts/{self._current_post_id}")
 
-    def set_loading(self):
-        """Displays the placeholder loading image."""
-        self.config(image=self.placeholder, text="")
+    def set_loading(self, status: str = ""):
+        """Displays the placeholder loading image with optional status text."""
+        self.config(image=self.placeholder, text=status, compound="center",
+                    foreground=self._status_fg)
         self._image = self.placeholder
         self._loaded = False
+
+    def update_status(self, status: str):
+        """Update the status text overlay on the loading placeholder."""
+        if not self._loaded:
+            self.config(text=status)
 
     def set_no_results(self):
         """Displays an N/A placeholder when no results are found."""

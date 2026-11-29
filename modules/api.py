@@ -5,6 +5,8 @@ import logging
 log = logging.getLogger(__name__)
 
 ARTIST_TAG_CATEGORY = 1
+CAT_NAMES = {0: "general", 1: "artist", 3: "copyright", 4: "character",
+             5: "species", 6: "invalid", 7: "meta", 8: "lore"}
 
 
 class E621Client:
@@ -55,29 +57,21 @@ class E621Client:
                     self._tag_category_cache[tag_info["name"]] = tag_info["category"]
         return {t: self._tag_category_cache.get(t, 0) for t in tag_names}
 
-    def _normalize_post(self, post: dict, tag_categories: dict[str, int]) -> dict:
-        """Convert new API format to the old format the rest of the app expects."""
-        if isinstance(post.get("tags"), dict):
+    def _normalize_file_fields(self, post: dict) -> dict:
+        """Convert new files structure to old file/preview/sample fields (no API call)."""
+        if "file" in post and "url" in post.get("file", {}):
             return post
 
-        flat_tags = post.get("tags", [])
-        categorized = {"general": [], "species": [], "character": [],
-                       "copyright": [], "artist": [], "invalid": [],
-                       "meta": [], "lore": []}
-        cat_names = {0: "general", 1: "artist", 3: "copyright", 4: "character",
-                     5: "species", 6: "invalid", 7: "meta", 8: "lore"}
-        for tag in flat_tags:
-            cat = tag_categories.get(tag, 0)
-            categorized.setdefault(cat_names.get(cat, "general"), []).append(tag)
-
         files = post.get("files", {})
+        if not files:
+            return post
+
         original = files.get("original", {})
         preview = files.get("preview", {})
         meta = files.get("meta", {})
         sample = files.get("sample", {})
 
         normalized = dict(post)
-        normalized["tags"] = categorized
         normalized["file"] = {
             "url": original.get("url"),
             "ext": meta.get("ext", ""),
@@ -99,11 +93,32 @@ class E621Client:
         }
         return normalized
 
+    def categorize_tags(self, post: dict) -> dict:
+        """Categorize a post's flat tag list into the old dict format. Skips if already done."""
+        if isinstance(post.get("tags"), dict):
+            return post
+
+        flat_tags = post.get("tags", [])
+        tag_cats = self._lookup_tag_categories(flat_tags)
+
+        categorized = {"general": [], "species": [], "character": [],
+                       "copyright": [], "artist": [], "invalid": [],
+                       "meta": [], "lore": []}
+        for tag in flat_tags:
+            cat = tag_cats.get(tag, 0)
+            categorized.setdefault(CAT_NAMES.get(cat, "general"), []).append(tag)
+
+        normalized = dict(post)
+        normalized["tags"] = categorized
+        return normalized
+
     def _normalize_posts(self, posts: list) -> list:
-        if posts and isinstance(posts[0].get("tags"), list):
-            all_tags = {t for p in posts for t in p.get("tags", [])}
-            tag_cats = self._lookup_tag_categories(list(all_tags))
-            return [self._normalize_post(p, tag_cats) for p in posts]
+        """Normalize file fields only (fast). Tag categorization is deferred."""
+        if not posts:
+            return posts
+        needs_file_norm = "files" in posts[0] and "file" not in posts[0]
+        if needs_file_norm:
+            return [self._normalize_file_fields(p) for p in posts]
         return posts
 
     def fetch_posts(self, tags: str = "", page: int = 1, random_order: bool = True) -> list:
@@ -114,7 +129,6 @@ class E621Client:
             data = resp.json()
             posts = data.get("posts", data) if isinstance(data, dict) else data
             log.info("Received %d posts", len(posts))
-
             return self._normalize_posts(posts)
         log.error("Error fetching posts: HTTP %d", resp.status_code)
         return []
