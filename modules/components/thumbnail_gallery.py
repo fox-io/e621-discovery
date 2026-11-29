@@ -179,8 +179,10 @@ class ThumbnailGallery(tk.Frame):
                         self.client.API_URL,
                         params={"tags": a, "limit": per_page, "page": page})
                     if resp.status_code != 200: break
-                    raw = resp.json().get("posts", [])
+                    data = resp.json()
+                    raw = data.get("posts", data) if isinstance(data, dict) else data
                     if not raw: break
+                    raw = self.client._normalize_posts(raw)
                     for p in raw:
                         if p.get("id") == eid: continue
                         if p.get("file", {}).get("ext", "") not in self.ALLOWED_EXTENSIONS: continue

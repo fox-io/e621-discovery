@@ -4,6 +4,8 @@ import logging
 
 log = logging.getLogger(__name__)
 
+ARTIST_TAG_CATEGORY = 1
+
 
 class E621Client:
     """Handles all e621 API communication with rate limiting and connection pooling."""
@@ -15,6 +17,7 @@ class E621Client:
         self._session = requests.Session()
         self._session.headers.update({"User-Agent": f"e621 Discovery Script by {username}"})
         self._last_request = 0.0
+        self._tag_category_cache = {}
 
     def api_get(self, url: str, stop_event=None, **kwargs) -> requests.Response:
         """Rate-limited GET for e621 API endpoints (1 req/s)."""
@@ -35,6 +38,71 @@ class E621Client:
         """Non-rate-limited GET for CDN image/thumbnail downloads."""
         return self._session.get(url, **kwargs)
 
+    def _lookup_tag_categories(self, tag_names: list[str]) -> dict[str, int]:
+        """Look up categories for tags not already cached, in batches of 100."""
+        uncached = [t for t in tag_names if t not in self._tag_category_cache]
+        for i in range(0, len(uncached), 100):
+            batch = uncached[i:i+100]
+            resp = self.api_get(self.TAGS_URL, params={
+                "search[name]": ",".join(batch),
+                "limit": 100,
+            })
+            if resp.status_code == 200:
+                for tag_info in resp.json():
+                    self._tag_category_cache[tag_info["name"]] = tag_info["category"]
+        return {t: self._tag_category_cache.get(t, 0) for t in tag_names}
+
+    def _normalize_post(self, post: dict, tag_categories: dict[str, int]) -> dict:
+        """Convert new API format to the old format the rest of the app expects."""
+        if isinstance(post.get("tags"), dict):
+            return post
+
+        flat_tags = post.get("tags", [])
+        categorized = {"general": [], "species": [], "character": [],
+                       "copyright": [], "artist": [], "invalid": [],
+                       "meta": [], "lore": []}
+        cat_names = {0: "general", 1: "artist", 3: "copyright", 4: "character",
+                     5: "species", 6: "invalid", 7: "meta", 8: "lore"}
+        for tag in flat_tags:
+            cat = tag_categories.get(tag, 0)
+            categorized.setdefault(cat_names.get(cat, "general"), []).append(tag)
+
+        files = post.get("files", {})
+        original = files.get("original", {})
+        preview = files.get("preview", {})
+        meta = files.get("meta", {})
+        sample = files.get("sample", {})
+
+        normalized = dict(post)
+        normalized["tags"] = categorized
+        normalized["file"] = {
+            "url": original.get("url"),
+            "ext": meta.get("ext", ""),
+            "width": original.get("width"),
+            "height": original.get("height"),
+            "size": meta.get("size"),
+            "md5": meta.get("md5"),
+        }
+        normalized["preview"] = {
+            "url": preview.get("jpg") or preview.get("webp"),
+            "width": preview.get("width"),
+            "height": preview.get("height"),
+        }
+        normalized["sample"] = {
+            "url": sample.get("jpg") or sample.get("webp"),
+            "width": sample.get("width"),
+            "height": sample.get("height"),
+            "has": post.get("has", {}).get("sample", False),
+        }
+        return normalized
+
+    def _normalize_posts(self, posts: list) -> list:
+        if posts and isinstance(posts[0].get("tags"), list):
+            all_tags = {t for p in posts for t in p.get("tags", [])}
+            tag_cats = self._lookup_tag_categories(list(all_tags))
+            return [self._normalize_post(p, tag_cats) for p in posts]
+        return posts
+
     def fetch_posts(self, tags: str = "", page: int = 1, random_order: bool = True) -> list:
         combined = ("order:random " + tags).strip() if random_order and tags else "order:random" if random_order else tags
         log.info("Fetching posts (tags=%r, page=%d, random=%s)", combined, page, random_order)
@@ -43,6 +111,7 @@ class E621Client:
             data = resp.json()
             posts = data.get("posts", data) if isinstance(data, dict) else data
             log.info("Received %d posts", len(posts))
-            return posts
+
+            return self._normalize_posts(posts)
         log.error("Error fetching posts: HTTP %d", resp.status_code)
         return []
