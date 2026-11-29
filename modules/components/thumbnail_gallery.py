@@ -50,7 +50,9 @@ class ThumbnailGallery(tk.Frame):
         self._build_ui()
 
     def _build_ui(self):
-        tk.Label(self, text="More by artist").pack(anchor="w", pady=(0, 4))
+        tk.Label(self, text="More by artist").pack(anchor="w", pady=(0, 0))
+        self._status_label = tk.Label(self, text="", font=("TkDefaultFont", 9), foreground="gray")
+        self._status_label.pack(anchor="w", pady=(0, 2))
         nav = tk.Frame(self)
         nav.pack(anchor="w", pady=(0, 2))
         self._thumb_prev_btn = tk.Label(nav, text="⏪", relief="flat", padx=4, pady=2)
@@ -158,11 +160,13 @@ class ThumbnailGallery(tk.Frame):
         self._thumb_cache = {}
         self._clear_thumb_slots()
         self._update_thumb_nav()
+        self._status_label.config(text="")
 
     def start_load(self, artist: str, exclude_id: int, banned_tags: list):
         """Phase 1: fetch all filtered candidates in background, then kick off page 0."""
         self.reset()
         self._loading = True
+        self._status_label.config(text="Loading previews...")
         self._update_thumb_nav()
         self.banned_tags = set(banned_tags)
         self._thumb_load_id += 1
@@ -205,6 +209,7 @@ class ThumbnailGallery(tk.Frame):
             def _on_main():
                 if lid != self._thumb_load_id: return
                 self._loading = False
+                self._status_label.config(text="")
                 self._thumb_candidates = candidates
                 self._thumb_page = 0
                 self._update_thumb_nav()
