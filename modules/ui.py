@@ -98,6 +98,7 @@ class E621DiscoveryApp:
         self.main_image.set_loading("Loading...")
         self.sidebar.reset_tag_list()
         self.thumbnail_gallery.reset()
+        self.thumbnail_gallery.set_status("Loading previews...")
         self.sidebar.set_controls_state("disabled")
  
     def _update_status(self, status: str):

@@ -162,6 +162,9 @@ class ThumbnailGallery(tk.Frame):
         self._update_thumb_nav()
         self._status_label.config(text="")
 
+    def set_status(self, text: str):
+        self._status_label.config(text=text)
+
     def start_load(self, artist: str, exclude_id: int, banned_tags: list):
         """Phase 1: fetch all filtered candidates in background, then kick off page 0."""
         self.reset()
