@@ -27,6 +27,7 @@ class E621DiscoveryApp:
         self.root = root
         self.engine = engine
         self._is_swapping = False
+        self._swap_slot = None
         self.current_img: Image.Image | None = None # UI needs to remember the main PIL image for thumbnail scaling
         
         # UI Styles & Dynamic Colors
@@ -130,6 +131,10 @@ class E621DiscoveryApp:
 
     def _render_swap(self, pil_img, clicked_post, prev_post):
         """Fired when the engine finishes downloading a thumbnail swap."""
+        # Only now (download succeeded) move the old image into the clicked slot.
+        if self._swap_slot is not None and self.current_img is not None:
+            self.thumbnail_gallery.update_slot(self._swap_slot, self.current_img, prev_post)
+        self._swap_slot = None
         self.current_img = pil_img
         fitted = image_utils.fit_image(pil_img, (800, 600), self._bg_color)
         tk_img = ImageTk.PhotoImage(fitted)
@@ -142,7 +147,15 @@ class E621DiscoveryApp:
 
     def _render_swap_fail(self, clicked_post, prev_post):
         """Fired if a thumbnail swap download fails."""
+        # Restore the previous image/tags; the gallery was never modified.
+        self._swap_slot = None
         self.engine.current_post = prev_post
+        if self.current_img is not None:
+            fitted = image_utils.fit_image(self.current_img, (800, 600), self._bg_color)
+            tk_img = ImageTk.PhotoImage(fitted)
+            self.main_image.set_image(tk_img, post_id=prev_post.get("id"))
+        tags = sorted(t for ts in prev_post.get("tags", {}).values() for t in ts)
+        self.sidebar.render_tags(tags, set(self.engine.banned_tags))
         self._end_swap()
         self.sidebar.set_controls_state("normal")
 
@@ -205,9 +218,7 @@ class E621DiscoveryApp:
         self.root.config(cursor="watch")
         self.root.update_idletasks()
 
-        if self.current_img is not None:
-            self.thumbnail_gallery.update_slot(slot_idx, self.current_img, self.engine.current_post)
-
+        self._swap_slot = slot_idx
         self.thumbnail_gallery.disable_clicks()
         self.sidebar.set_controls_state("disabled")
         prev_post = self.engine.current_post

@@ -26,6 +26,7 @@ class ThumbnailGallery(tk.Frame):
         super().__init__(master)
         self.client = client
         self.on_click_callback = on_click_callback
+        self._locked = False  # True while a swap is in progress
         self.ui_queue = ui_queue
         self.ph_thumb = self._create_placeholder("...")
         self.ph_thumb_none = self._create_placeholder("N/A")
@@ -137,6 +138,8 @@ class ThumbnailGallery(tk.Frame):
             self._thumb_candidates[candidate_idx] = post
 
     def disable_clicks(self):
+        self._locked = True
+        self._update_thumb_nav()
         for lbl in self._thumb_labels:
             lbl.unbind("<Button-1>")
             # Explicitly set cursor to "watch" on the labels themselves.
@@ -144,6 +147,8 @@ class ThumbnailGallery(tk.Frame):
             lbl.config(cursor="watch")
 
     def enable_clicks(self):
+        self._locked = False
+        self._update_thumb_nav()
         for i, post in enumerate(self.thumb_post_map):
             lbl = self._thumb_labels[i]
             if post:
@@ -297,7 +302,9 @@ class ThumbnailGallery(tk.Frame):
         for btn, enabled, cmd in ((self._thumb_prev_btn, can_prev, self._prev_thumb_page),
                                    (self._thumb_next_btn, can_next, self._next_thumb_page)):
             btn.unbind("<Button-1>")
-            if enabled:
+            if self._locked:
+                btn.config(cursor="watch")
+            elif enabled:
                 btn.config(bg=default_bg, relief="groove", cursor="pointinghand", borderwidth=2)
                 btn.bind("<Button-1>", lambda e, c=cmd: c())
             else:

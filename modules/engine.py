@@ -1,6 +1,7 @@
 # modules/engine.py
 import logging
 import threading
+import time
 import queue
 from io import BytesIO
 from PIL import Image
@@ -15,6 +16,8 @@ log = logging.getLogger(__name__)
 class DiscoveryEngine:
     ALLOWED_EXTENSIONS = {"jpg", "jpeg", "png", "gif", "bmp", "webp"}
     IMG_MAX = (800, 600)
+    SWAP_RETRIES = 3
+    SWAP_RETRY_DELAY = 3  # seconds
 
     def __init__(self, db: DatabaseManager, client: E621Client):
         self.db = db
@@ -167,20 +170,31 @@ class DiscoveryEngine:
         self.current_post = clicked_post
         gen = self.post_gen
 
+        def _set_status(msg):
+            if self.on_status:
+                self.ui_q.put(lambda m=msg: self.on_status(m))
+
         def swap_thread(u, cp, pp, swap_gen):
-            try:
-                cp = self.client.categorize_tags(cp)
-                self.current_post = cp
-                r = self.client.download(u, timeout=30)
-                if r.status_code != 200:
-                    self.swap_q.put((swap_gen, None, cp, pp))
+            attempts = 1 + self.SWAP_RETRIES
+            for attempt in range(1, attempts + 1):
+                try:
+                    cp = self.client.categorize_tags(cp)
+                    self.current_post = cp
+                    r = self.client.download(u, timeout=30)
+                    if r.status_code != 200:
+                        raise RuntimeError(f"HTTP {r.status_code}")
+                    pil = Image.open(BytesIO(r.content))
+                    pil.thumbnail(self.IMG_MAX, Image.Resampling.LANCZOS)
+                    self.swap_q.put((swap_gen, pil, cp, pp))
                     return
-                pil = Image.open(BytesIO(r.content))
-                pil.thumbnail(self.IMG_MAX, Image.Resampling.LANCZOS)
-                self.swap_q.put((swap_gen, pil, cp, pp))
-            except Exception as ex:
-                log.warning("Swap failed: %s", ex)
-                self.swap_q.put((swap_gen, None, cp, pp))
+                except Exception as ex:
+                    log.warning("Swap failed (attempt %d/%d): %s", attempt, attempts, ex)
+                    if attempt < attempts:
+                        _set_status(f"Error... Retrying ({attempt})")
+                        time.sleep(self.SWAP_RETRY_DELAY)
+                        if self.post_gen != swap_gen:
+                            return
+            self.swap_q.put((swap_gen, None, cp, pp))
 
         t = threading.Thread(target=swap_thread, args=(url, clicked_post, prev_post, gen), daemon=True)
         self.bg_threads.append(t)
